@@ -434,6 +434,7 @@ func (mc *Collector) NewStorageDriveInfo(ch chan<- prometheus.Metric, parent str
 		m.Model,
 		m.Name,
 		m.Protocol,
+		m.Revision,
 		m.SerialNumber,
 		slot,
 	)
