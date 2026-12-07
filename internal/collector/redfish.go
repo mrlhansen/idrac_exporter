@@ -19,10 +19,19 @@ import (
 )
 
 type RedfishSession struct {
-	disabled bool
+	disabled bool // session authentication disabled by configuration (use_basic_auth)
 	id       string
 	token    string
+	retryAt  time.Time     // do not try to create a new session before this time
+	backoff  time.Duration // current delay between failed session creation attempts
 }
+
+// Delays between attempts to create a session after a failure. In the meantime
+// basic authentication is used, so metrics are still collected.
+const (
+	sessionRetryMin = 1 * time.Minute
+	sessionRetryMax = 1 * time.Hour
+)
 
 type Redfish struct {
 	baseurl  string
@@ -98,18 +107,45 @@ func NewRedfish(host string, auth *config.AuthConfig) *Redfish {
 	}
 }
 
-func (r *Redfish) DisableSession() {
-	r.session.disabled = true
+// sessionFailed is called when a session could not be created. Instead of
+// disabling session authentication for the lifetime of the process, fall back
+// to basic authentication and try again later with exponential backoff. A BMC
+// that is temporarily unreachable or slow (e.g. during a reboot or firmware
+// update) would otherwise stay on basic authentication until the exporter is
+// restarted.
+func (r *Redfish) sessionFailed() {
 	r.session.token = ""
 	r.session.id = ""
-	log.Info("Session authentication disabled for %s due to failed creation or refresh", r.hostname)
+
+	if r.session.backoff == 0 {
+		r.session.backoff = sessionRetryMin
+	} else {
+		r.session.backoff = min(2*r.session.backoff, sessionRetryMax)
+	}
+	r.session.retryAt = time.Now().Add(r.session.backoff)
+
+	log.Info("Failed to create session for %s, using basic authentication, next attempt in %s", r.hostname, r.session.backoff)
 }
 
 func (r *Redfish) CreateSession() bool {
 	if r.session.disabled {
 		return false
 	}
+	if time.Now().Before(r.session.retryAt) {
+		return false
+	}
 
+	ok := r.createSession()
+	if ok {
+		r.session.backoff = 0
+		r.session.retryAt = time.Time{}
+	} else {
+		r.sessionFailed()
+	}
+	return ok
+}
+
+func (r *Redfish) createSession() bool {
 	url := fmt.Sprintf("%s/redfish/v1/SessionService/Sessions", r.baseurl)
 	session := Session{
 		Username: r.username,
@@ -141,7 +177,7 @@ func (r *Redfish) CreateSession() bool {
 		url = fmt.Sprintf("%s/redfish/v1/Sessions", r.baseurl)
 		resp, err = r.http.Post(url, "application/json", bytes.NewBuffer(body))
 		if err != nil {
-			r.DisableSession()
+			log.Error("Failed to query %q: %v", url, err)
 			return false
 		}
 	}
@@ -213,11 +249,7 @@ func (r *Redfish) RefreshSession() bool {
 	}
 
 	if len(r.session.token) == 0 {
-		ok := r.CreateSession()
-		if !ok {
-			r.DisableSession()
-		}
-		return ok
+		return r.CreateSession()
 	}
 
 	url := fmt.Sprintf("%s%s", r.baseurl, r.session.id)
@@ -238,11 +270,9 @@ func (r *Redfish) RefreshSession() bool {
 	}
 
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
-		ok := r.CreateSession()
-		if !ok {
-			r.DisableSession()
-		}
-		return ok
+		r.session.token = ""
+		r.session.id = ""
+		return r.CreateSession()
 	} else if resp.StatusCode != http.StatusOK {
 		log.Error("Unexpected status code %d during session refresh", resp.StatusCode)
 		return false
