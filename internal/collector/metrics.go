@@ -992,6 +992,20 @@ func (mc *Collector) NewManagerRemoteConsoleMaxSessions(ch chan<- prometheus.Met
 	)
 }
 
+func (mc *Collector) NewManagerSwitchConnectionInfo(ch chan<- prometheus.Metric, id string, attr *DellAttributes) {
+	if attr.Attributes.NICSwitchConnection == "" {
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(
+		mc.ManagerSwitchConnectionInfo,
+		prometheus.UntypedValue,
+		1.0,
+		id,
+		attr.Attributes.NICSwitchConnection,
+		attr.Attributes.NICSwitchPortConnection,
+	)
+}
+
 func (mc *Collector) NewManagerEventLogEntry(ch chan<- prometheus.Metric, id string, message string, severity string, created time.Time) {
 	ch <- prometheus.MustNewConstMetric(
 		mc.ManagerEventLogEntry,

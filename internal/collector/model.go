@@ -940,6 +940,9 @@ type DellAttributes struct {
 		InfoType      string `json:"Info.1.Type"`
 		InfoHWModel   string `json:"Info.1.HWModel"`
 		InfoVersion   string `json:"Info.1.Version"`
+
+		NICSwitchConnection     string `json:"NIC.1.SwitchConnection"`
+		NICSwitchPortConnection string `json:"NIC.1.SwitchPortConnection"`
 	} `json:"Attributes"`
 }
 

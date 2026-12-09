@@ -559,19 +559,28 @@ func (client *Client) RefreshManager(mc *Collector, ch chan<- prometheus.Metric)
 	}
 
 	// Issue #190 and #175
+	var attr *DellAttributes
 	if client.vendor == DELL {
-		s := mgr.Links.Oem.Dell.DellAttributes.GetLinks()
-		if slices.Contains(s, DellAttributesPath) {
-			attr := DellAttributes{}
-			ok := client.redfish.Get(DellAttributesPath, &attr)
-			if ok {
+		// Depending on firmware, the attributes are advertised either below
+		// /redfish/v1/Managers/.../Oem/Dell or below /redfish/v1/Dell/Managers
+		for _, link := range mgr.Links.Oem.Dell.DellAttributes.GetLinks() {
+			if path.Base(link) != path.Base(DellAttributesPath) {
+				continue
+			}
+			resp := DellAttributes{}
+			if client.redfish.Get(link, &resp) {
+				attr = &resp
 				mgr.Model = attr.Attributes.InfoHWModel
 				mgr.ManagerType = attr.Attributes.InfoType
 			}
+			break
 		}
 	}
 
 	mc.NewManagerInfo(ch, &mgr)
+	if attr != nil {
+		mc.NewManagerSwitchConnectionInfo(ch, mgr.Id, attr)
+	}
 	mc.NewManagerHealth(ch, &mgr)
 	mc.NewManagerRemoteConsoleEnabled(ch, &mgr)
 	mc.NewManagerRemoteConsoleMaxSessions(ch, &mgr)
