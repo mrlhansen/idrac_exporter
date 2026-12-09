@@ -121,6 +121,7 @@ type Collector struct {
 	ManagerEventLogEntryLatestId    *prometheus.Desc
 	ManagerRemoteConsoleEnabled     *prometheus.Desc
 	ManagerRemoteConsoleMaxSessions *prometheus.Desc
+	ManagerSwitchConnectionInfo     *prometheus.Desc
 
 	// Dell OEM
 	DellBatteryRollupHealth       *prometheus.Desc
@@ -500,6 +501,11 @@ func NewCollector() *Collector {
 			"Maximum number of concurrent remote console sessions",
 			nil, nil,
 		),
+		ManagerSwitchConnectionInfo: prometheus.NewDesc(
+			prometheus.BuildFQName(prefix, "manager", "switch_connection_info"),
+			"Switch and port connected to the dedicated manager NIC, as reported by LLDP",
+			[]string{"id", "switch_id", "switch_port"}, nil,
+		),
 		DellBatteryRollupHealth: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "dell", "battery_rollup_health"),
 			"Health rollup status for the batteries",
@@ -632,6 +638,7 @@ func (collector *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.ManagerEventLogEntryLatestId
 	ch <- collector.ManagerRemoteConsoleEnabled
 	ch <- collector.ManagerRemoteConsoleMaxSessions
+	ch <- collector.ManagerSwitchConnectionInfo
 	ch <- collector.DellBatteryRollupHealth
 	ch <- collector.DellEstimatedSystemAirflowCFM
 	ch <- collector.DellControllerBatteryHealth

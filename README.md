@@ -234,6 +234,7 @@ idrac_manager_info{id,firmware,model,type}
 idrac_manager_health{id,status}
 idrac_manager_remote_console_enabled
 idrac_manager_remote_console_max_concurrent_sessions
+idrac_manager_switch_connection_info{id,switch_id,switch_port} // iDRAC only, requires LLDP on the switch
 ```
 
 Optionally event logs from the manager can also be exported. Currently this is only supported on iDRAC (Lifecycle Logs) and on HPE (iLO Event Logs).
