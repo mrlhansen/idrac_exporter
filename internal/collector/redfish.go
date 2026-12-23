@@ -30,7 +30,7 @@ type Redfish struct {
 	username string
 	password string
 	session  RedfishSession
-	proxy    *neturl.URL
+	proxy    string
 	http     *http.Client
 	sem      *semaphore.Weighted
 	ctx      context.Context
@@ -45,12 +45,12 @@ func NewRedfish(host string, auth *config.AuthConfig) *Redfish {
 		baseurl = fmt.Sprintf("%s:%d", baseurl, auth.Port)
 	}
 
-	var proxyURL *neturl.URL
+	proxy := ""
 	if u, err := neturl.Parse(baseurl); err == nil {
-		proxyURL, _ = http.ProxyFromEnvironment(&http.Request{URL: u})
-	}
-	if proxyURL != nil {
-		log.Debug("Using proxy %s for target %s", proxyURL.Redacted(), host)
+		proxyURL, _ := http.ProxyFromEnvironment(&http.Request{URL: u})
+		if proxyURL != nil {
+			proxy = proxyURL.Redacted()
+		}
 	}
 
 	// With no ca_file, RootCAs is nil and a verified target is checked
@@ -90,7 +90,7 @@ func NewRedfish(host string, auth *config.AuthConfig) *Redfish {
 		session: RedfishSession{
 			disabled: auth.BasicAuth,
 		},
-		proxy: proxyURL,
+		proxy: proxy,
 		http: &http.Client{
 			Transport: &http.Transport{
 				Proxy:                 http.ProxyFromEnvironment,
@@ -108,11 +108,9 @@ func NewRedfish(host string, auth *config.AuthConfig) *Redfish {
 	}
 }
 
-// net/http drops the status code of a failed CONNECT, so a proxy that cannot
-// reach the BMC looks exactly like a BMC answering with an error status.
 func (r *Redfish) logQueryError(url string, err error) {
-	if r.proxy != nil {
-		log.Error("Failed to query %q via proxy %s: %v (if the proxy cannot reach the BMC, add the target to NO_PROXY)", url, r.proxy.Redacted(), err)
+	if len(r.proxy) > 0 {
+		log.Error("Failed to query %q via proxy %q: %v", url, r.proxy, err)
 		return
 	}
 	log.Error("Failed to query %q: %v", url, err)
@@ -254,6 +252,7 @@ func (r *Redfish) RefreshSession() bool {
 		resp.Body.Close()
 	}
 	if err != nil {
+		r.logQueryError(url, err)
 		return false
 	}
 
@@ -357,6 +356,7 @@ func (r *Redfish) Exists(path string) bool {
 		resp.Body.Close()
 	}
 	if err != nil {
+		r.logQueryError(url, err)
 		return false
 	}
 
