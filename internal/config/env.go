@@ -31,7 +31,7 @@ func getEnv[T envType](env string, val *T) {
 		if err != nil {
 			return
 		}
-		*val = any(value).(T)
+		*val = any(uint(value)).(T)
 	}
 }
 

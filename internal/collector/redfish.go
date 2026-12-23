@@ -39,6 +39,7 @@ type Redfish struct {
 	username string
 	password string
 	session  RedfishSession
+	proxy    string
 	http     *http.Client
 	sem      *semaphore.Weighted
 	ctx      context.Context
@@ -51,6 +52,14 @@ func NewRedfish(host string, auth *config.AuthConfig) *Redfish {
 	baseurl := fmt.Sprintf("%s://%s", auth.Scheme, host)
 	if auth.Port > 0 {
 		baseurl = fmt.Sprintf("%s:%d", baseurl, auth.Port)
+	}
+
+	proxy := ""
+	if u, err := neturl.Parse(baseurl); err == nil {
+		proxyURL, _ := http.ProxyFromEnvironment(&http.Request{URL: u})
+		if proxyURL != nil {
+			proxy = proxyURL.Redacted()
+		}
 	}
 
 	// With no ca_file, RootCAs is nil and a verified target is checked
@@ -90,6 +99,7 @@ func NewRedfish(host string, auth *config.AuthConfig) *Redfish {
 		session: RedfishSession{
 			disabled: auth.BasicAuth,
 		},
+		proxy: proxy,
 		http: &http.Client{
 			Transport: &http.Transport{
 				Proxy:                 http.ProxyFromEnvironment,
@@ -105,6 +115,14 @@ func NewRedfish(host string, auth *config.AuthConfig) *Redfish {
 		sem: semaphore.NewWeighted(int64(cfg.Concurrency)),
 		ctx: context.Background(),
 	}
+}
+
+func (r *Redfish) logQueryError(url string, err error) {
+	if len(r.proxy) > 0 {
+		log.Error("Failed to query %q via proxy %q: %v", url, r.proxy, err)
+		return
+	}
+	log.Error("Failed to query %q: %v", url, err)
 }
 
 // sessionFailed is called when a session could not be created. Instead of
@@ -160,7 +178,7 @@ func (r *Redfish) createSession() bool {
 		}
 	}()
 	if err != nil {
-		log.Error("Failed to query %q: %v", url, err)
+		r.logQueryError(url, err)
 		return false
 	}
 
@@ -227,7 +245,7 @@ func (r *Redfish) DeleteSession() bool {
 		resp.Body.Close()
 	}
 	if err != nil {
-		log.Error("Failed to query %q: %v", url, err)
+		r.logQueryError(url, err)
 		return false
 	}
 
@@ -266,6 +284,7 @@ func (r *Redfish) RefreshSession() bool {
 		resp.Body.Close()
 	}
 	if err != nil {
+		r.logQueryError(url, err)
 		return false
 	}
 
@@ -308,7 +327,7 @@ func (r *Redfish) GetWithStatus(path string, res any) (bool, int) {
 		defer resp.Body.Close()
 	}
 	if err != nil {
-		log.Error("Failed to query %q: %v", url, err)
+		r.logQueryError(url, err)
 		return false, 0
 	}
 
@@ -367,6 +386,7 @@ func (r *Redfish) Exists(path string) bool {
 		resp.Body.Close()
 	}
 	if err != nil {
+		r.logQueryError(url, err)
 		return false
 	}
 
