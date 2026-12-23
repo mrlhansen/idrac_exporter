@@ -19,11 +19,11 @@ import (
 )
 
 type RedfishSession struct {
-	disabled bool // session authentication disabled by configuration (use_basic_auth)
 	id       string
 	token    string
 	retryAt  time.Time     // do not try to create a new session before this time
 	backoff  time.Duration // current delay between failed session creation attempts
+	disabled bool          // session authentication disabled by configuration (use_basic_auth)
 }
 
 // Delays between attempts to create a session after a failure. In the meantime
@@ -153,6 +153,9 @@ func (r *Redfish) CreateSession() bool {
 		return false
 	}
 
+	r.session.token = ""
+	r.session.id = ""
+
 	ok := r.createSession()
 	if ok {
 		r.session.backoff = 0
@@ -160,6 +163,7 @@ func (r *Redfish) CreateSession() bool {
 	} else {
 		r.sessionFailed()
 	}
+
 	return ok
 }
 
@@ -195,7 +199,7 @@ func (r *Redfish) createSession() bool {
 		url = fmt.Sprintf("%s/redfish/v1/Sessions", r.baseurl)
 		resp, err = r.http.Post(url, "application/json", bytes.NewBuffer(body))
 		if err != nil {
-			log.Error("Failed to query %q: %v", url, err)
+			r.logQueryError(url, err)
 			return false
 		}
 	}
@@ -289,8 +293,6 @@ func (r *Redfish) RefreshSession() bool {
 	}
 
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound {
-		r.session.token = ""
-		r.session.id = ""
 		return r.CreateSession()
 	} else if resp.StatusCode != http.StatusOK {
 		log.Error("Unexpected status code %d during session refresh", resp.StatusCode)
