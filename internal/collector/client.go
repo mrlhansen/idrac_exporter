@@ -670,10 +670,10 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 	return true
 }
 
-// A GPU that is not installed is not reported. A GPU that is installed but
-// not working is still reported, because its health shows the fault.
+// Only enabled GPUs are reported, as for CPUs. A powered off GPU can still
+// report OK health, so it shows as a lower GPU count instead.
 func reportGpu(mc *Collector, ch chan<- prometheus.Metric, system string, m *Processor) {
-	if m.Status.State == StateAbsent {
+	if m.Status.State != StateEnabled {
 		return
 	}
 	mc.NewGpuInfo(ch, system, m)

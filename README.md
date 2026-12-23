@@ -163,7 +163,7 @@ idrac_cpu_total_cores{id}
 idrac_cpu_total_threads{id}
 ```
 
-GPUs are found by their `ProcessorType` in every system that the BMC lists, because some machines put the GPUs in a system of their own, such as a GPU baseboard. The `system_id` label is the Id of the system the GPU belongs to. GPUs that are not installed are not reported.
+GPUs are found by their `ProcessorType` in every system that the BMC lists, because some machines put the GPUs in a system of their own, such as a GPU baseboard. The `system_id` label is the Id of the system the GPU belongs to. Only GPUs in state `Enabled` are reported, as for CPUs, so a GPU that is missing, powered off or offline shows as a lower GPU count.
 
 ```text
 idrac_gpu_info{id,manufacturer,model,part_number,serial,system_id}

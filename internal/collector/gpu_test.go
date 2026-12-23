@@ -87,8 +87,9 @@ func (b *gpuBMC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	gpus := []map[string]any{
 		processor("GPU0", "GPU", "OK", "Enabled"),
-		processor("GPU1", "GPU", "Critical", "UnavailableOffline"),
+		processor("GPU1", "GPU", "Critical", "Enabled"),
 		processor("GPU2", "GPU", "", "Absent"),
+		processor("GPU3", "GPU", "OK", "UnavailableOffline"),
 		processor("FPGA0", "FPGA", "OK", "Enabled"),
 	}
 
@@ -199,8 +200,8 @@ func scrape(t *testing.T, c *Collector) []string {
 	return lines
 }
 
-// The series for GPU0 and GPU1 in the given system. GPU2 is absent and FPGA0
-// is not a GPU, so neither is reported.
+// The series for GPU0 and GPU1 in the given system. GPU2 is absent, GPU3 is
+// offline and FPGA0 is not a GPU, so none of them is reported.
 func expected(system, errors string) []string {
 	s := `system_id="` + system + `"`
 	return []string{
