@@ -118,6 +118,7 @@ type Collector struct {
 	ManagerInfo                     *prometheus.Desc
 	ManagerHealth                   *prometheus.Desc
 	ManagerEventLogEntry            *prometheus.Desc
+	ManagerEventLogEntryLatestId    *prometheus.Desc
 	ManagerRemoteConsoleEnabled     *prometheus.Desc
 	ManagerRemoteConsoleMaxSessions *prometheus.Desc
 
@@ -317,7 +318,7 @@ func NewCollector() *Collector {
 		StorageDriveInfo: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "storage_drive", "info"),
 			"Information about disk drives",
-			[]string{"id", "storage_id", "manufacturer", "mediatype", "model", "name", "protocol", "serial", "slot"}, nil,
+			[]string{"id", "storage_id", "manufacturer", "mediatype", "model", "name", "protocol", "revision", "serial", "slot"}, nil,
 		),
 		StorageDriveHealth: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "storage_drive", "health"),
@@ -484,6 +485,11 @@ func NewCollector() *Collector {
 			"Entry from the manager event log",
 			[]string{"id", "message", "severity"}, nil,
 		),
+		ManagerEventLogEntryLatestId: prometheus.NewDesc(
+			prometheus.BuildFQName(prefix, "manager", "events_log_entry_latest_id"),
+			"Id of the newest entry in the manager event log",
+			nil, nil,
+		),
 		ManagerRemoteConsoleEnabled: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "manager", "remote_console_enabled"),
 			"Whether the remote console service is enabled",
@@ -623,6 +629,7 @@ func (collector *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.ManagerInfo
 	ch <- collector.ManagerHealth
 	ch <- collector.ManagerEventLogEntry
+	ch <- collector.ManagerEventLogEntryLatestId
 	ch <- collector.ManagerRemoteConsoleEnabled
 	ch <- collector.ManagerRemoteConsoleMaxSessions
 	ch <- collector.DellBatteryRollupHealth

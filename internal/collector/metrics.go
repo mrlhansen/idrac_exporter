@@ -434,6 +434,7 @@ func (mc *Collector) NewStorageDriveInfo(ch chan<- prometheus.Metric, parent str
 		m.Model,
 		m.Name,
 		m.Protocol,
+		m.Revision,
 		m.SerialNumber,
 		slot,
 	)
@@ -1000,6 +1001,14 @@ func (mc *Collector) NewManagerEventLogEntry(ch chan<- prometheus.Metric, id str
 		id,
 		message,
 		severity,
+	)
+}
+
+func (mc *Collector) NewManagerEventLogEntryLatestId(ch chan<- prometheus.Metric, id uint64) {
+	ch <- prometheus.MustNewConstMetric(
+		mc.ManagerEventLogEntryLatestId,
+		prometheus.GaugeValue,
+		float64(id),
 	)
 }
 

@@ -184,7 +184,7 @@ There is one last metric for Dell systems, which reports the health status of an
 idrac_storage_info{id,name}
 idrac_storage_health{id,status}
 
-idrac_storage_drive_info{id,manufacturer,mediatype,model,name,protocol,serial,slot,storage_id}
+idrac_storage_drive_info{id,manufacturer,mediatype,model,name,protocol,revision,serial,slot,storage_id}
 idrac_storage_drive_health{id,status,storage_id}
 idrac_storage_drive_capacity_bytes{id,storage_id}
 idrac_storage_drive_life_left_percent{id,storage_id}
@@ -240,6 +240,12 @@ Optionally event logs from the manager can also be exported. Currently this is o
 
 ```text
 idrac_manager_events_log_entry{id,message,severity}
+```
+
+For iDRAC 9 and newer, the ID of the newest Lifecycle Log entry is also exported. It does not depend on the event log settings above. Since every new entry increases the ID, the metric can show that events were logged, for example to check that a remote syslog server received them.
+
+```text
+idrac_manager_events_log_entry_latest_id
 ```
 
 ### Extra
