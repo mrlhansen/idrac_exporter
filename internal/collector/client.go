@@ -72,7 +72,7 @@ func NewClient(host string, config *config.AuthConfig) *Client {
 	return client
 }
 
-func findPrimaryChassis(g *GroupResponse) string {
+func findPrimary(g *GroupResponse) string {
 	switch len(g.Members) {
 	case 0:
 		return ""
@@ -168,7 +168,7 @@ func (client *Client) findAllEndpoints() bool {
 		return false
 	}
 
-	client.path.System = group.Members[0].OdataId
+	client.path.System = findPrimary(&group)
 
 	ok = client.redfish.Get(client.path.System, &system)
 	if !ok {
@@ -181,7 +181,7 @@ func (client *Client) findAllEndpoints() bool {
 		return false
 	}
 
-	path = findPrimaryChassis(&group)
+	path = findPrimary(&group)
 
 	ok = client.redfish.Get(path, &chassis)
 	if !ok {
