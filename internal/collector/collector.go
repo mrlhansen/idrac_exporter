@@ -318,7 +318,7 @@ func NewCollector() *Collector {
 		StorageDriveInfo: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "storage_drive", "info"),
 			"Information about disk drives",
-			[]string{"id", "storage_id", "manufacturer", "mediatype", "model", "name", "protocol", "serial", "slot"}, nil,
+			[]string{"id", "storage_id", "manufacturer", "mediatype", "model", "name", "protocol", "revision", "serial", "slot"}, nil,
 		),
 		StorageDriveHealth: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "storage_drive", "health"),
