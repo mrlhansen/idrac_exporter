@@ -880,6 +880,35 @@ func (mc *Collector) NewCpuTotalThreads(ch chan<- prometheus.Metric, m *Processo
 	)
 }
 
+func (mc *Collector) NewGpuInfo(ch chan<- prometheus.Metric, system string, m *Processor) {
+	ch <- prometheus.MustNewConstMetric(
+		mc.GpuInfo,
+		prometheus.UntypedValue,
+		1.0,
+		m.Id,
+		system,
+		cleanTrademarks(m.Manufacturer),
+		cleanTrademarks(m.Model),
+		m.PartNumber,
+		m.SerialNumber,
+	)
+}
+
+func (mc *Collector) NewGpuHealth(ch chan<- prometheus.Metric, system string, m *Processor) {
+	value := health2value(m.Status.Health)
+	if value < 0 {
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(
+		mc.GpuHealth,
+		prometheus.GaugeValue,
+		float64(value),
+		m.Id,
+		system,
+		m.Status.Health,
+	)
+}
+
 func (mc *Collector) NewDellBatteryRollupHealth(ch chan<- prometheus.Metric, m *DellSystem) {
 	value := health2value(m.BatteryRollupStatus)
 	if value < 0 {

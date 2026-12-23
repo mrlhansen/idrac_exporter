@@ -26,6 +26,14 @@ const (
 	HUAWEI
 )
 
+// A system other than the primary one, such as a GPU baseboard. The path to
+// its processors is looked up on the first scrape that reads the system.
+type otherSystem struct {
+	Path       string
+	Processors string
+	Checked    bool
+}
+
 type Client struct {
 	redfish *Redfish
 	metrics *config.MetricsConfig
@@ -49,6 +57,7 @@ type Client struct {
 		ManagerEvent     string
 		Extra            []string
 		RackPDUs         []string
+		OtherSystems     []otherSystem
 	}
 	features struct {
 		ExpandLevels bool
@@ -169,6 +178,13 @@ func (client *Client) findAllEndpoints() bool {
 	}
 
 	client.path.System = findPrimary(&group)
+
+	// Other systems are searched for GPUs, see RefreshGpus()
+	for _, m := range group.Members.GetLinks() {
+		if m != client.path.System {
+			client.path.OtherSystems = append(client.path.OtherSystems, otherSystem{Path: m})
+		}
+	}
 
 	ok = client.redfish.Get(client.path.System, &system)
 	if !ok {
@@ -622,6 +638,11 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 			return false
 		}
 
+		if resp.ProcessorType == "GPU" && client.metrics.Processors.Gpu {
+			reportGpu(mc, ch, path.Base(client.path.System), &resp)
+			continue
+		}
+
 		if resp.ProcessorType != "CPU" {
 			continue
 		}
@@ -647,6 +668,77 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 	}
 
 	return true
+}
+
+// A GPU that is not installed is not reported. A GPU that is installed but
+// not working is still reported, because its health shows the fault.
+func reportGpu(mc *Collector, ch chan<- prometheus.Metric, system string, m *Processor) {
+	if m.Status.State == StateAbsent {
+		return
+	}
+	mc.NewGpuInfo(ch, system, m)
+	mc.NewGpuHealth(ch, system, m)
+}
+
+// Some machines put the GPUs in a system of their own, such as a GPU baseboard,
+// so the systems other than the primary one are searched for GPUs here. GPUs in
+// the primary system are reported by RefreshProcessors().
+func (client *Client) RefreshGpus(mc *Collector, ch chan<- prometheus.Metric) bool {
+	ok := true
+
+	for i := range client.path.OtherSystems {
+		s := &client.path.OtherSystems[i]
+		if !s.Checked {
+			system := SystemResponse{}
+			if !client.redfish.Get(s.Path, &system) {
+				ok = false
+				continue
+			}
+			s.Processors = system.Processors.OdataId
+			s.Checked = true
+		}
+
+		if len(s.Processors) == 0 {
+			continue
+		}
+
+		if !client.refreshGpuGroup(mc, ch, path.Base(s.Path), s.Processors) {
+			ok = false
+		}
+	}
+
+	return ok
+}
+
+func (client *Client) refreshGpuGroup(mc *Collector, ch chan<- prometheus.Metric, system, url string) bool {
+	group := ExpandedGroup[ProcessorMember]{}
+
+	// Expanded reads do not always work, even when the feature is supported,
+	// so fall back to reading the processors one by one
+	ok := client.features.ExpandLevels && client.redfish.Get(url+"?$expand=.($levels=1)", &group)
+	if !ok {
+		group = ExpandedGroup[ProcessorMember]{}
+		if !client.redfish.Get(url, &group) {
+			return false
+		}
+	}
+
+	ok = true
+	for _, m := range group.Members {
+		resp := m.Processor
+		if len(resp.Id) == 0 {
+			if !client.redfish.Get(m.OdataId, &resp) {
+				ok = false
+				continue
+			}
+		}
+
+		if resp.ProcessorType == "GPU" {
+			reportGpu(mc, ch, system, &resp)
+		}
+	}
+
+	return ok
 }
 
 func (client *Client) RefreshNetwork(mc *Collector, ch chan<- prometheus.Metric) bool {

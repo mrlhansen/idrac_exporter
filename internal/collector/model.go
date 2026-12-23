@@ -141,6 +141,7 @@ type Processor struct {
 	Family                string  `json:"Family"`
 	OperatingSpeedMHz     *int    `json:"OperatingSpeedMHz"`
 	PartNumber            string  `json:"PartNumber"`
+	SerialNumber          string  `json:"SerialNumber"`
 	ProcessorArchitecture xstring `json:"ProcessorArchitecture"`
 	ProcessorId           struct {
 		EffectiveFamily               string `json:"EffectiveFamily"`
@@ -173,6 +174,13 @@ type Processor struct {
 			} `json:"DellProcessor"`
 		} `json:"Dell"`
 	} `json:"Oem"`
+}
+
+// A member of a processor collection. When the collection is read with
+// $expand it holds the whole processor, otherwise only the link.
+type ProcessorMember struct {
+	OdataId string `json:"@odata.id"`
+	Processor
 }
 
 type ChassisResponse struct {
