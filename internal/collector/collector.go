@@ -114,6 +114,10 @@ type Collector struct {
 	CpuTotalCores   *prometheus.Desc
 	CpuTotalThreads *prometheus.Desc
 
+	// GPUs
+	GpuInfo   *prometheus.Desc
+	GpuHealth *prometheus.Desc
+
 	// Manager
 	ManagerInfo                     *prometheus.Desc
 	ManagerHealth                   *prometheus.Desc
@@ -470,6 +474,16 @@ func NewCollector() *Collector {
 			"Total number of CPU threads",
 			[]string{"id"}, nil,
 		),
+		GpuInfo: prometheus.NewDesc(
+			prometheus.BuildFQName(prefix, "gpu", "info"),
+			"Information about the GPU",
+			[]string{"id", "system_id", "manufacturer", "model", "part_number", "serial"}, nil,
+		),
+		GpuHealth: prometheus.NewDesc(
+			prometheus.BuildFQName(prefix, "gpu", "health"),
+			"Health status of the GPU",
+			[]string{"id", "system_id", "status"}, nil,
+		),
 		ManagerInfo: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "manager", "info"),
 			"Information about the manager",
@@ -626,6 +640,8 @@ func (collector *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.CpuCurrentSpeed
 	ch <- collector.CpuTotalCores
 	ch <- collector.CpuTotalThreads
+	ch <- collector.GpuInfo
+	ch <- collector.GpuHealth
 	ch <- collector.ManagerInfo
 	ch <- collector.ManagerHealth
 	ch <- collector.ManagerEventLogEntry
@@ -723,6 +739,15 @@ func (collector *Collector) CollectServer(ch chan<- prometheus.Metric) {
 	if metrics.Processors.Enabled {
 		wg.Go(func() {
 			ok := collector.client.RefreshProcessors(collector, ch)
+			if !ok {
+				collector.errors.Add(1)
+			}
+		})
+	}
+
+	if metrics.Processors.Enabled && metrics.Processors.Gpu {
+		wg.Go(func() {
+			ok := collector.client.RefreshGpus(collector, ch)
 			if !ok {
 				collector.errors.Add(1)
 			}

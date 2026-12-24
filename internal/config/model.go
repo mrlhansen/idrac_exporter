@@ -62,6 +62,7 @@ type MetricsConfig struct {
 	} `yaml:"network"`
 	Processors struct {
 		Enabled bool `yaml:"enabled"`
+		Gpu     bool `yaml:"gpu"`
 	} `yaml:"processors"`
 	Manager struct {
 		Enabled bool        `yaml:"enabled"`

@@ -135,6 +135,7 @@ metrics:
     enabled: false       # CONFIG_METRICS_ALL_ENABLED=false
   processors:
     enabled: false       # CONFIG_METRICS_PROCESSORS_ENABLED=false
+    gpu: false           # CONFIG_METRICS_PROCESSORS_GPU=false
   system:
     enabled: false       # CONFIG_METRICS_SYSTEM_ENABLED=false
   sensors:

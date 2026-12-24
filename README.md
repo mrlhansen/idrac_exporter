@@ -151,7 +151,7 @@ idrac_power_control_interval_in_minutes{id,name}
 ```
 
 ### Processors
-These metrics include information about the CPUs in the system.
+These metrics include information about the CPUs in the system, and about the GPUs when `gpu` is enabled in the `processors` section of the configuration.
 
 ```text
 idrac_cpu_info{arch,id,manufacturer,model,socket}
@@ -161,6 +161,13 @@ idrac_cpu_max_speed_mhz{id}
 idrac_cpu_current_speed_mhz{id}
 idrac_cpu_total_cores{id}
 idrac_cpu_total_threads{id}
+```
+
+GPUs are found by their `ProcessorType` in every system that the BMC lists, because some machines put the GPUs in a system of their own, such as a GPU baseboard. The `system_id` label is the Id of the system the GPU belongs to. Only GPUs in state `Enabled` are reported, as for CPUs, so a GPU that is missing, powered off or offline shows as a lower GPU count.
+
+```text
+idrac_gpu_info{id,manufacturer,model,part_number,serial,system_id}
+idrac_gpu_health{id,status,system_id}
 ```
 
 ### System Event Log
