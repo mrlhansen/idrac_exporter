@@ -761,14 +761,6 @@ func (collector *Collector) CollectServer(ch chan<- prometheus.Metric) {
 				collector.errors.Add(1)
 			}
 		})
-		if metrics.Processors.Gpu {
-			wg.Go(func() {
-				ok := collector.client.RefreshGpus(collector, ch)
-				if !ok {
-					collector.errors.Add(1)
-				}
-			})
-		}
 	}
 
 	if metrics.Manager.Enabled {

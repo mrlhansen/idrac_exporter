@@ -26,12 +26,22 @@ const (
 	HUAWEI
 )
 
-// A system other than the primary one, such as a GPU baseboard. The path to
-// its processors is looked up on the first scrape that reads the system.
-type otherSystem struct {
+type CachedMember struct {
+	Path    string
+	Type    string
+	Checked bool
+}
+
+type CachedSystem struct {
+	Primary    bool
 	Path       string
-	Processors string
 	Checked    bool
+	Processors struct {
+		Path    string
+		Checked bool
+		Expand  bool
+		Members []CachedMember
+	}
 }
 
 type Client struct {
@@ -57,7 +67,7 @@ type Client struct {
 		ManagerEvent     string
 		Extra            []string
 		RackPDUs         []string
-		OtherSystems     []otherSystem
+		Systems          []CachedSystem
 	}
 	features struct {
 		ExpandLevels bool
@@ -148,6 +158,10 @@ func (client *Client) findAllEndpoints() bool {
 		return false
 	}
 
+	// Protocol features supported
+	client.features.ExpandLevels = root.ProtocolFeaturesSupported.ExpandQuery.Levels
+	client.features.Filter = root.ProtocolFeaturesSupported.FilterQuery
+
 	// PDUs
 	if root.PowerDistribution != nil {
 		path = root.PowerDistribution.OdataId
@@ -179,16 +193,22 @@ func (client *Client) findAllEndpoints() bool {
 
 	client.path.System = findPrimary(&group)
 
-	// Other systems are searched for GPUs, see RefreshGpus()
-	for _, m := range group.Members.GetLinks() {
-		if m != client.path.System {
-			client.path.OtherSystems = append(client.path.OtherSystems, otherSystem{Path: m})
-		}
-	}
-
 	ok = client.redfish.Get(client.path.System, &system)
 	if !ok {
 		return false
+	}
+
+	for _, m := range group.Members.GetLinks() {
+		s := CachedSystem{
+			Path: m,
+		}
+		s.Processors.Expand = root.ProtocolFeaturesSupported.ExpandQuery.Levels // With Go 1.28 this can simply be moved above
+		if m == client.path.System {
+			s.Primary = true
+			s.Checked = true
+			s.Processors.Path = system.Processors.OdataId
+		}
+		client.path.Systems = append(client.path.Systems, s)
 	}
 
 	// Chassis
@@ -376,10 +396,6 @@ func (client *Client) findAllEndpoints() bool {
 			}
 		}
 	}
-
-	// Protocol features supported
-	client.features.ExpandLevels = root.ProtocolFeaturesSupported.ExpandQuery.Levels
-	client.features.Filter = root.ProtocolFeaturesSupported.FilterQuery
 
 	return true
 }
@@ -625,124 +641,112 @@ func (client *Client) LatestManagerLogId() (uint64, bool) {
 }
 
 func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metric) bool {
-	group := GroupResponse{}
-	ok := client.redfish.Get(client.path.Processors, &group)
-	if !ok {
-		return false
-	}
+	result := true
 
-	for _, c := range group.Members.GetLinks() {
-		resp := Processor{}
-		ok = client.redfish.Get(c, &resp)
-		if !ok {
-			return false
-		}
+	for i := range client.path.Systems {
+		s := &client.path.Systems[i]
+		r := ExpandedGroup[Processor]{}
 
-		if resp.ProcessorType == "GPU" && client.metrics.Processors.Gpu {
-			client.reportGpu(mc, ch, path.Base(client.path.System), &resp)
+		if !s.Primary && !client.metrics.Processors.Gpu {
 			continue
 		}
 
-		if resp.ProcessorType != "CPU" {
-			continue
-		}
-
-		// iLO 4
-		if (client.vendor == HPE) && (client.version == 4) {
-			if resp.Status.State == "" && resp.Status.Health != "" {
-				resp.Status.State = StateEnabled
-			}
-		}
-
-		if resp.Status.State != StateEnabled {
-			continue
-		}
-
-		mc.NewCpuInfo(ch, &resp)
-		mc.NewCpuHealth(ch, &resp)
-		mc.NewCpuVoltage(ch, &resp)
-		mc.NewCpuMaxSpeed(ch, &resp)
-		mc.NewCpuCurrentSpeed(ch, &resp)
-		mc.NewCpuTotalCores(ch, &resp)
-		mc.NewCpuTotalThreads(ch, &resp)
-	}
-
-	return true
-}
-
-// Only enabled GPUs are reported, as for CPUs. A powered off GPU can still
-// report OK health, so it shows as a lower GPU count instead.
-func (client *Client) reportGpu(mc *Collector, ch chan<- prometheus.Metric, system string, m *Processor) {
-	if m.Status.State != StateEnabled {
-		return
-	}
-	if client.vendor == HPE {
-		m.Model = m.Name
-	}
-	mc.NewGpuInfo(ch, system, m)
-	mc.NewGpuHealth(ch, system, m)
-	mc.NewGpuMaxSpeed(ch, system, m)
-	mc.NewGpuCurrentSpeed(ch, system, m)
-	mc.NewGpuMemorySize(ch, system, m)
-}
-
-// Some machines put the GPUs in a system of their own, such as a GPU baseboard,
-// so the systems other than the primary one are searched for GPUs here. GPUs in
-// the primary system are reported by RefreshProcessors().
-func (client *Client) RefreshGpus(mc *Collector, ch chan<- prometheus.Metric) bool {
-	ok := true
-
-	for i := range client.path.OtherSystems {
-		s := &client.path.OtherSystems[i]
 		if !s.Checked {
 			system := SystemResponse{}
 			if !client.redfish.Get(s.Path, &system) {
-				ok = false
+				result = false
 				continue
 			}
-			s.Processors = system.Processors.OdataId
+
+			s.Processors.Path = system.Processors.OdataId
 			s.Checked = true
 		}
 
-		if len(s.Processors) == 0 {
+		if len(s.Processors.Path) == 0 {
 			continue
 		}
 
-		if !client.refreshGpuGroup(mc, ch, path.Base(s.Path), s.Processors) {
-			ok = false
-		}
-	}
-
-	return ok
-}
-
-func (client *Client) refreshGpuGroup(mc *Collector, ch chan<- prometheus.Metric, system, url string) bool {
-	group := ExpandedGroup[Processor]{}
-
-	// Expanded reads do not always work, even when the feature is supported,
-	// so fall back to reading the processors one by one
-	ok := client.features.ExpandLevels && client.redfish.Get(url+"?$expand=.($levels=1)", &group)
-	if !ok {
-		if !client.redfish.Get(url, &group) {
-			return false
-		}
-	}
-
-	ok = true
-	for _, m := range group.Members {
-		if len(m.Id) == 0 {
-			if !client.redfish.Get(m.OdataId, &m) {
-				ok = false
-				continue
+		if s.Processors.Expand {
+			path := s.Processors.Path + "?$expand=.($levels=1)"
+			if !client.redfish.Get(path, &r) {
+				result = false
+				s.Processors.Expand = false
 			}
 		}
 
-		if m.ProcessorType == "GPU" {
-			client.reportGpu(mc, ch, system, &m)
+		if !s.Processors.Checked {
+			if !s.Processors.Expand {
+				if !client.redfish.Get(s.Processors.Path, &r) {
+					result = false
+					continue
+				}
+			}
+
+			s.Processors.Checked = true
+
+			for i := range r.Members {
+				m := CachedMember{
+					Path:    r.Members[i].OdataId,
+					Type:    r.Members[i].ProcessorType,
+					Checked: s.Processors.Expand,
+				}
+				s.Processors.Members = append(s.Processors.Members, m)
+			}
 		}
+
+		if !s.Processors.Expand {
+			for i := range s.Processors.Members {
+				m := &s.Processors.Members[i]
+				if !m.Checked || m.Type == "CPU" || (m.Type == "GPU" && client.metrics.Processors.Gpu) {
+					p := Processor{}
+					if !client.redfish.Get(m.Path, &p) {
+						result = false
+						continue
+					}
+
+					if !m.Checked {
+						m.Checked = true
+						m.Type = p.ProcessorType
+					}
+
+					r.Members = append(r.Members, p)
+				}
+			}
+		}
+
+		for _, p := range r.Members {
+			if p.Status.State != StateEnabled {
+				continue
+			}
+
+			if p.ProcessorType == "CPU" {
+				mc.NewCpuInfo(ch, &p)
+				mc.NewCpuHealth(ch, &p)
+				mc.NewCpuVoltage(ch, &p)
+				mc.NewCpuMaxSpeed(ch, &p)
+				mc.NewCpuCurrentSpeed(ch, &p)
+				mc.NewCpuTotalCores(ch, &p)
+				mc.NewCpuTotalThreads(ch, &p)
+			}
+
+			if p.ProcessorType == "GPU" {
+				system := path.Base(s.Path)
+
+				if client.vendor == HPE {
+					p.Model = p.Name
+				}
+
+				mc.NewGpuInfo(ch, system, &p)
+				mc.NewGpuHealth(ch, system, &p)
+				mc.NewGpuMaxSpeed(ch, system, &p)
+				mc.NewGpuCurrentSpeed(ch, system, &p)
+				mc.NewGpuMemorySize(ch, system, &p)
+			}
+		}
+
 	}
 
-	return ok
+	return result
 }
 
 func (client *Client) RefreshNetwork(mc *Collector, ch chan<- prometheus.Metric) bool {
