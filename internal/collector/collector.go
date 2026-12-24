@@ -115,8 +115,11 @@ type Collector struct {
 	CpuTotalThreads *prometheus.Desc
 
 	// GPUs
-	GpuInfo   *prometheus.Desc
-	GpuHealth *prometheus.Desc
+	GpuInfo         *prometheus.Desc
+	GpuHealth       *prometheus.Desc
+	GpuMaxSpeed     *prometheus.Desc
+	GpuCurrentSpeed *prometheus.Desc
+	GpuMemorySize   *prometheus.Desc
 
 	// Manager
 	ManagerInfo                     *prometheus.Desc
@@ -477,12 +480,27 @@ func NewCollector() *Collector {
 		GpuInfo: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "gpu", "info"),
 			"Information about the GPU",
-			[]string{"id", "system_id", "manufacturer", "model", "part_number", "serial"}, nil,
+			[]string{"id", "system_id", "manufacturer", "model", "part_number", "serial", "firmware"}, nil,
 		),
 		GpuHealth: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "gpu", "health"),
 			"Health status of the GPU",
 			[]string{"id", "system_id", "status"}, nil,
+		),
+		GpuMaxSpeed: prometheus.NewDesc(
+			prometheus.BuildFQName(prefix, "gpu", "max_speed_mhz"),
+			"Maximum speed of the GPU in Mhz",
+			[]string{"id", "system_id"}, nil,
+		),
+		GpuCurrentSpeed: prometheus.NewDesc(
+			prometheus.BuildFQName(prefix, "gpu", "current_speed_mhz"),
+			"Current speed of the GPU in Mhz",
+			[]string{"id", "system_id"}, nil,
+		),
+		GpuMemorySize: prometheus.NewDesc(
+			prometheus.BuildFQName(prefix, "gpu", "memory_size_bytes"),
+			"Memory size of the GPU in bytes",
+			[]string{"id", "system_id"}, nil,
 		),
 		ManagerInfo: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "manager", "info"),
@@ -743,15 +761,14 @@ func (collector *Collector) CollectServer(ch chan<- prometheus.Metric) {
 				collector.errors.Add(1)
 			}
 		})
-	}
-
-	if metrics.Processors.Enabled && metrics.Processors.Gpu {
-		wg.Go(func() {
-			ok := collector.client.RefreshGpus(collector, ch)
-			if !ok {
-				collector.errors.Add(1)
-			}
-		})
+		if metrics.Processors.Gpu {
+			wg.Go(func() {
+				ok := collector.client.RefreshGpus(collector, ch)
+				if !ok {
+					collector.errors.Add(1)
+				}
+			})
+		}
 	}
 
 	if metrics.Manager.Enabled {

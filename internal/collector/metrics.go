@@ -891,6 +891,7 @@ func (mc *Collector) NewGpuInfo(ch chan<- prometheus.Metric, system string, m *P
 		cleanTrademarks(m.Model),
 		m.PartNumber,
 		m.SerialNumber,
+		m.FirmwareVersion,
 	)
 }
 
@@ -906,6 +907,51 @@ func (mc *Collector) NewGpuHealth(ch chan<- prometheus.Metric, system string, m 
 		m.Id,
 		system,
 		m.Status.Health,
+	)
+}
+
+func (mc *Collector) NewGpuMaxSpeed(ch chan<- prometheus.Metric, system string, m *Processor) {
+	if m.MaxSpeedMHz == nil {
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(
+		mc.GpuMaxSpeed,
+		prometheus.GaugeValue,
+		float64(*m.MaxSpeedMHz),
+		m.Id,
+		system,
+	)
+}
+
+func (mc *Collector) NewGpuCurrentSpeed(ch chan<- prometheus.Metric, system string, m *Processor) {
+	if m.OperatingSpeedMHz == nil {
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(
+		mc.GpuCurrentSpeed,
+		prometheus.GaugeValue,
+		float64(*m.OperatingSpeedMHz),
+		m.Id,
+		system,
+	)
+}
+
+func (mc *Collector) NewGpuMemorySize(ch chan<- prometheus.Metric, system string, m *Processor) {
+	if m.MemorySummary == nil {
+		return
+	}
+	value := m.MemorySummary.TotalMemorySizeMiB
+	if value == 0 {
+		return
+	} else {
+		value = 1024 * 1024 * value
+	}
+	ch <- prometheus.MustNewConstMetric(
+		mc.GpuMemorySize,
+		prometheus.GaugeValue,
+		value,
+		m.Id,
+		system,
 	)
 }
 

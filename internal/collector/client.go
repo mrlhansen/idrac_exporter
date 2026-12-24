@@ -639,7 +639,7 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 		}
 
 		if resp.ProcessorType == "GPU" && client.metrics.Processors.Gpu {
-			reportGpu(mc, ch, path.Base(client.path.System), &resp)
+			client.reportGpu(mc, ch, path.Base(client.path.System), &resp)
 			continue
 		}
 
@@ -672,12 +672,18 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 
 // Only enabled GPUs are reported, as for CPUs. A powered off GPU can still
 // report OK health, so it shows as a lower GPU count instead.
-func reportGpu(mc *Collector, ch chan<- prometheus.Metric, system string, m *Processor) {
+func (client *Client) reportGpu(mc *Collector, ch chan<- prometheus.Metric, system string, m *Processor) {
 	if m.Status.State != StateEnabled {
 		return
 	}
+	if client.vendor == HPE {
+		m.Model = m.Name
+	}
 	mc.NewGpuInfo(ch, system, m)
 	mc.NewGpuHealth(ch, system, m)
+	mc.NewGpuMaxSpeed(ch, system, m)
+	mc.NewGpuCurrentSpeed(ch, system, m)
+	mc.NewGpuMemorySize(ch, system, m)
 }
 
 // Some machines put the GPUs in a system of their own, such as a GPU baseboard,
@@ -711,13 +717,12 @@ func (client *Client) RefreshGpus(mc *Collector, ch chan<- prometheus.Metric) bo
 }
 
 func (client *Client) refreshGpuGroup(mc *Collector, ch chan<- prometheus.Metric, system, url string) bool {
-	group := ExpandedGroup[ProcessorMember]{}
+	group := ExpandedGroup[Processor]{}
 
 	// Expanded reads do not always work, even when the feature is supported,
 	// so fall back to reading the processors one by one
 	ok := client.features.ExpandLevels && client.redfish.Get(url+"?$expand=.($levels=1)", &group)
 	if !ok {
-		group = ExpandedGroup[ProcessorMember]{}
 		if !client.redfish.Get(url, &group) {
 			return false
 		}
@@ -725,16 +730,15 @@ func (client *Client) refreshGpuGroup(mc *Collector, ch chan<- prometheus.Metric
 
 	ok = true
 	for _, m := range group.Members {
-		resp := m.Processor
-		if len(resp.Id) == 0 {
-			if !client.redfish.Get(m.OdataId, &resp) {
+		if len(m.Id) == 0 {
+			if !client.redfish.Get(m.OdataId, &m) {
 				ok = false
 				continue
 			}
 		}
 
-		if resp.ProcessorType == "GPU" {
-			reportGpu(mc, ch, system, &resp)
+		if m.ProcessorType == "GPU" {
+			client.reportGpu(mc, ch, system, &m)
 		}
 	}
 

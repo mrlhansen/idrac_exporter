@@ -131,15 +131,17 @@ type ExpandedGroup[T any] struct {
 }
 
 type Processor struct {
+	Odata
 	Id                    string  `json:"Id"`
 	Name                  string  `json:"Name"`
 	Description           string  `json:"Description"`
 	InstructionSet        xstring `json:"InstructionSet"`
 	Manufacturer          string  `json:"Manufacturer"`
+	BaseSpeedMHz          *int    `json:"BaseSpeedMHz"`
 	MaxSpeedMHz           *int    `json:"MaxSpeedMHz"`
+	OperatingSpeedMHz     *int    `json:"OperatingSpeedMHz"`
 	Model                 string  `json:"Model"`
 	Family                string  `json:"Family"`
-	OperatingSpeedMHz     *int    `json:"OperatingSpeedMHz"`
 	PartNumber            string  `json:"PartNumber"`
 	SerialNumber          string  `json:"SerialNumber"`
 	ProcessorArchitecture xstring `json:"ProcessorArchitecture"`
@@ -152,6 +154,10 @@ type Processor struct {
 		Step                          string `json:"Step"`
 		VendorID                      string `json:"VendorId"`
 	} `json:"ProcessorId"`
+	MemorySummary *struct {
+		ECCModeEnabled     bool    `json:"ECCModeEnabled"`
+		TotalMemorySizeMiB float64 `json:"TotalMemorySizeMiB"`
+	} `json:"MemorySummary"`
 	ProcessorType     string  `json:"ProcessorType"`
 	Socket            xstring `json:"Socket"`
 	Status            Status  `json:"Status"`
@@ -160,6 +166,7 @@ type Processor struct {
 	TotalEnabledCores int     `json:"TotalEnabledCores"`
 	TotalThreads      int     `json:"TotalThreads"`
 	TurboState        string  `json:"TurboState"`
+	FirmwareVersion   string  `json:"FirmwareVersion"`
 	Version           string  `json:"Version"`
 	Oem               struct {
 		Lenovo *struct {
@@ -174,13 +181,6 @@ type Processor struct {
 			} `json:"DellProcessor"`
 		} `json:"Dell"`
 	} `json:"Oem"`
-}
-
-// A member of a processor collection. When the collection is read with
-// $expand it holds the whole processor, otherwise only the link.
-type ProcessorMember struct {
-	OdataId string `json:"@odata.id"`
-	Processor
 }
 
 type ChassisResponse struct {
