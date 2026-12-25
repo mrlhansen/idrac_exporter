@@ -26,13 +26,13 @@ const (
 	HUAWEI
 )
 
-type CachedMember struct {
+type ClientProcessor struct {
 	Path    string
 	Type    string
 	Checked bool
 }
 
-type CachedSystem struct {
+type ClientSystem struct {
 	Primary    bool
 	Path       string
 	Checked    bool
@@ -40,7 +40,7 @@ type CachedSystem struct {
 		Path    string
 		Checked bool
 		Expand  bool
-		Members []CachedMember
+		Members []*ClientProcessor
 	}
 }
 
@@ -62,17 +62,16 @@ type Client struct {
 		Memory           string
 		Network          string
 		Event            string
-		Processors       string
 		Manager          string
 		ManagerEvent     string
 		Extra            []string
 		RackPDUs         []string
-		Systems          []CachedSystem
 	}
 	features struct {
 		ExpandLevels bool
 		Filter       bool
 	}
+	systems []*ClientSystem
 }
 
 func NewClient(host string, config *config.AuthConfig) *Client {
@@ -199,16 +198,16 @@ func (client *Client) findAllEndpoints() bool {
 	}
 
 	for _, m := range group.Members.GetLinks() {
-		s := CachedSystem{
+		s := &ClientSystem{
 			Path: m,
 		}
-		s.Processors.Expand = root.ProtocolFeaturesSupported.ExpandQuery.Levels // With Go 1.28 this can simply be moved above
+		s.Processors.Expand = client.features.ExpandLevels // TODO: Move in Go 1.28
 		if m == client.path.System {
 			s.Primary = true
 			s.Checked = true
 			s.Processors.Path = system.Processors.OdataId
 		}
-		client.path.Systems = append(client.path.Systems, s)
+		client.systems = append(client.systems, s)
 	}
 
 	// Chassis
@@ -233,7 +232,6 @@ func (client *Client) findAllEndpoints() bool {
 	client.path.ThermalSubsystem = chassis.ThermalSubsystem.OdataId
 	client.path.Power = chassis.Power.OdataId
 	client.path.PowerSubsystem = chassis.PowerSubsystem.OdataId
-	client.path.Processors = system.Processors.OdataId
 	client.path.Sensors = chassis.Sensors.OdataId
 
 	// Vendor
@@ -380,9 +378,15 @@ func (client *Client) findAllEndpoints() bool {
 			client.path.Memory = "/redfish/v1/Systems/1/Memory/"
 			client.path.SmartStorage = "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/"
 			client.path.Network = "/redfish/v1/Systems/1/NetworkAdapters/"
-			client.path.Processors = "/redfish/v1/Systems/1/Processors/"
 			client.path.Storage = ""
+			client.path.ManagerEvent = ""
 			client.path.Event = ""
+			for _, s := range client.systems {
+				if s.Primary {
+					s.Processors.Path = "/redfish/v1/Systems/1/Processors/"
+					break
+				}
+			}
 		} else if client.metrics.Storage.Enabled {
 			// iLO 5 lists only the embedded SATA controller, without drives,
 			// in the DMTF Storage collection; drives behind a Smart Array
@@ -643,11 +647,10 @@ func (client *Client) LatestManagerLogId() (uint64, bool) {
 func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metric) bool {
 	result := true
 
-	for i := range client.path.Systems {
-		s := &client.path.Systems[i]
+	for _, s := range client.systems {
 		r := ExpandedGroup[Processor]{}
 
-		if !s.Primary && !client.metrics.Processors.Gpu {
+		if !s.Primary && !client.metrics.Processors.Secondary {
 			continue
 		}
 
@@ -669,7 +672,6 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 		if s.Processors.Expand {
 			path := s.Processors.Path + "?$expand=.($levels=1)"
 			if !client.redfish.Get(path, &r) {
-				result = false
 				s.Processors.Expand = false
 			}
 		}
@@ -685,7 +687,7 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 			s.Processors.Checked = true
 
 			for i := range r.Members {
-				m := CachedMember{
+				m := &ClientProcessor{
 					Path:    r.Members[i].OdataId,
 					Type:    r.Members[i].ProcessorType,
 					Checked: s.Processors.Expand,
@@ -695,9 +697,8 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 		}
 
 		if !s.Processors.Expand {
-			for i := range s.Processors.Members {
-				m := &s.Processors.Members[i]
-				if !m.Checked || m.Type == "CPU" || (m.Type == "GPU" && client.metrics.Processors.Gpu) {
+			for _, m := range s.Processors.Members {
+				if !m.Checked || m.Type == "CPU" || m.Type == "GPU" {
 					p := Processor{}
 					if !client.redfish.Get(m.Path, &p) {
 						result = false
@@ -719,19 +720,19 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 				continue
 			}
 
+			system := path.Base(s.Path)
+
 			if p.ProcessorType == "CPU" {
-				mc.NewCpuInfo(ch, &p)
-				mc.NewCpuHealth(ch, &p)
-				mc.NewCpuVoltage(ch, &p)
-				mc.NewCpuMaxSpeed(ch, &p)
-				mc.NewCpuCurrentSpeed(ch, &p)
-				mc.NewCpuTotalCores(ch, &p)
-				mc.NewCpuTotalThreads(ch, &p)
+				mc.NewCpuInfo(ch, system, &p)
+				mc.NewCpuHealth(ch, system, &p)
+				mc.NewCpuVoltage(ch, system, &p)
+				mc.NewCpuMaxSpeed(ch, system, &p)
+				mc.NewCpuCurrentSpeed(ch, system, &p)
+				mc.NewCpuTotalCores(ch, system, &p)
+				mc.NewCpuTotalThreads(ch, system, &p)
 			}
 
 			if p.ProcessorType == "GPU" {
-				system := path.Base(s.Path)
-
 				if client.vendor == HPE {
 					p.Model = p.Name
 				}

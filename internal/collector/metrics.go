@@ -779,7 +779,7 @@ func (mc *Collector) NewNetworkPortLinkUp(ch chan<- prometheus.Metric, parent st
 	)
 }
 
-func (mc *Collector) NewCpuInfo(ch chan<- prometheus.Metric, m *Processor) {
+func (mc *Collector) NewCpuInfo(ch chan<- prometheus.Metric, system string, m *Processor) {
 	arch := m.InstructionSet
 	if arch == "" {
 		arch = m.ProcessorArchitecture
@@ -789,6 +789,7 @@ func (mc *Collector) NewCpuInfo(ch chan<- prometheus.Metric, m *Processor) {
 		prometheus.UntypedValue,
 		1.0,
 		m.Id,
+		system,
 		m.Socket.String(),
 		cleanTrademarks(m.Manufacturer),
 		cleanTrademarks(m.Model),
@@ -796,7 +797,7 @@ func (mc *Collector) NewCpuInfo(ch chan<- prometheus.Metric, m *Processor) {
 	)
 }
 
-func (mc *Collector) NewCpuVoltage(ch chan<- prometheus.Metric, m *Processor) {
+func (mc *Collector) NewCpuVoltage(ch chan<- prometheus.Metric, system string, m *Processor) {
 	value := -1.0
 	if m.Oem.Dell != nil {
 		volt, err := strconv.ParseFloat(m.Oem.Dell.DellProcessor.Volts, 64)
@@ -815,10 +816,11 @@ func (mc *Collector) NewCpuVoltage(ch chan<- prometheus.Metric, m *Processor) {
 		prometheus.GaugeValue,
 		value,
 		m.Id,
+		system,
 	)
 }
 
-func (mc *Collector) NewCpuMaxSpeed(ch chan<- prometheus.Metric, m *Processor) {
+func (mc *Collector) NewCpuMaxSpeed(ch chan<- prometheus.Metric, system string, m *Processor) {
 	if m.MaxSpeedMHz == nil {
 		return
 	}
@@ -827,10 +829,11 @@ func (mc *Collector) NewCpuMaxSpeed(ch chan<- prometheus.Metric, m *Processor) {
 		prometheus.GaugeValue,
 		float64(*m.MaxSpeedMHz),
 		m.Id,
+		system,
 	)
 }
 
-func (mc *Collector) NewCpuCurrentSpeed(ch chan<- prometheus.Metric, m *Processor) {
+func (mc *Collector) NewCpuCurrentSpeed(ch chan<- prometheus.Metric, system string, m *Processor) {
 	value := -1
 	if m.OperatingSpeedMHz != nil {
 		value = *m.OperatingSpeedMHz
@@ -845,10 +848,11 @@ func (mc *Collector) NewCpuCurrentSpeed(ch chan<- prometheus.Metric, m *Processo
 		prometheus.GaugeValue,
 		float64(value),
 		m.Id,
+		system,
 	)
 }
 
-func (mc *Collector) NewCpuHealth(ch chan<- prometheus.Metric, m *Processor) {
+func (mc *Collector) NewCpuHealth(ch chan<- prometheus.Metric, system string, m *Processor) {
 	value := health2value(m.Status.Health)
 	if value < 0 {
 		return
@@ -858,25 +862,28 @@ func (mc *Collector) NewCpuHealth(ch chan<- prometheus.Metric, m *Processor) {
 		prometheus.GaugeValue,
 		float64(value),
 		m.Id,
+		system,
 		m.Status.Health,
 	)
 }
 
-func (mc *Collector) NewCpuTotalCores(ch chan<- prometheus.Metric, m *Processor) {
+func (mc *Collector) NewCpuTotalCores(ch chan<- prometheus.Metric, system string, m *Processor) {
 	ch <- prometheus.MustNewConstMetric(
 		mc.CpuTotalCores,
 		prometheus.GaugeValue,
 		float64(m.TotalCores),
 		m.Id,
+		system,
 	)
 }
 
-func (mc *Collector) NewCpuTotalThreads(ch chan<- prometheus.Metric, m *Processor) {
+func (mc *Collector) NewCpuTotalThreads(ch chan<- prometheus.Metric, system string, m *Processor) {
 	ch <- prometheus.MustNewConstMetric(
 		mc.CpuTotalThreads,
 		prometheus.GaugeValue,
 		float64(m.TotalThreads),
 		m.Id,
+		system,
 	)
 }
 

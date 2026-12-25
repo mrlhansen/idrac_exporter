@@ -151,19 +151,21 @@ idrac_power_control_interval_in_minutes{id,name}
 ```
 
 ### Processors
-These metrics include information about the CPUs in the system, and about the GPUs when `gpu` is enabled in the `processors` section of the configuration.
+These metrics include information about the CPUs and GPUs in the system. On some machines, the GPUs are listed as part of a secondary system. By default, the exporter will search for processors under all systems, but this can be disabled in the configuration file.
+
+The following CPU metrics are exported.
 
 ```text
-idrac_cpu_info{id,arch,manufacturer,model,socket}
-idrac_cpu_health{id,status}
-idrac_cpu_voltage{id}
-idrac_cpu_max_speed_mhz{id}
-idrac_cpu_current_speed_mhz{id}
-idrac_cpu_total_cores{id}
-idrac_cpu_total_threads{id}
+idrac_cpu_info{id,system_id,arch,manufacturer,model,socket}
+idrac_cpu_health{id,system_id,status}
+idrac_cpu_voltage{id,system_id}
+idrac_cpu_max_speed_mhz{id,system_id}
+idrac_cpu_current_speed_mhz{id,system_id}
+idrac_cpu_total_cores{id,system_id}
+idrac_cpu_total_threads{id,system_id}
 ```
 
-GPUs are found by their `ProcessorType` in every system that the BMC lists, because some machines put the GPUs in a system of their own, such as a GPU baseboard. The `system_id` label is the Id of the system the GPU belongs to. Only GPUs in state `Enabled` are reported, as for CPUs, so a GPU that is missing, powered off or offline shows as a lower GPU count.
+The following CPU metrics are exported.
 
 ```text
 idrac_gpu_info{id,system_id,firmware,manufacturer,model,part_number,serial}

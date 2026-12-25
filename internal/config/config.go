@@ -205,9 +205,12 @@ func GetAuthConfig(target, group string) *AuthConfig {
 }
 
 func NewConfig() *RootConfig {
+	m := MetricsConfig{}
+	m.Processors.Secondary = true // TODO: Move in Go 1.28
 	return &RootConfig{
-		Hosts:  make(map[string]*AuthConfig),
-		Groups: make(map[string]*AuthConfig),
+		Hosts:   make(map[string]*AuthConfig),
+		Groups:  make(map[string]*AuthConfig),
+		Metrics: m,
 	}
 }
 

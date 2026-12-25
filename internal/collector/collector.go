@@ -445,37 +445,37 @@ func NewCollector() *Collector {
 		CpuInfo: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "cpu", "info"),
 			"Information about the CPU",
-			[]string{"id", "socket", "manufacturer", "model", "arch"}, nil,
+			[]string{"id", "system_id", "socket", "manufacturer", "model", "arch"}, nil,
 		),
 		CpuHealth: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "cpu", "health"),
 			"Health status of the CPU",
-			[]string{"id", "status"}, nil,
+			[]string{"id", "system_id", "status"}, nil,
 		),
 		CpuVoltage: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "cpu", "voltage"),
 			"Current voltage of the CPU",
-			[]string{"id"}, nil,
+			[]string{"id", "system_id"}, nil,
 		),
 		CpuMaxSpeed: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "cpu", "max_speed_mhz"),
 			"Maximum speed of the CPU in Mhz",
-			[]string{"id"}, nil,
+			[]string{"id", "system_id"}, nil,
 		),
 		CpuCurrentSpeed: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "cpu", "current_speed_mhz"),
 			"Current speed of the CPU in Mhz",
-			[]string{"id"}, nil,
+			[]string{"id", "system_id"}, nil,
 		),
 		CpuTotalCores: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "cpu", "total_cores"),
 			"Total number of CPU cores",
-			[]string{"id"}, nil,
+			[]string{"id", "system_id"}, nil,
 		),
 		CpuTotalThreads: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "cpu", "total_threads"),
 			"Total number of CPU threads",
-			[]string{"id"}, nil,
+			[]string{"id", "system_id"}, nil,
 		),
 		GpuInfo: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "gpu", "info"),
