@@ -678,9 +678,9 @@ type PowerControlUnit struct {
 	ChassisPowerConsumption float64 `json:"ChassisPowerConsumption"`
 	NodePowerConsumption    float64 `json:"NodePowerConsumption"`
 	PowerLimit              *struct {
-		CorrectionInMs int    `json:"CorrectionInMs"`
-		LimitException string `json:"LimitException"`
-		LimitInWatts   int    `json:"LimitInWatts"`
+		CorrectionInMs int         `json:"CorrectionInMs"`
+		LimitException string      `json:"LimitException"`
+		LimitInWatts   json.Number `json:"LimitInWatts"`
 	} `json:"PowerLimit"`
 	PowerMetrics *PowerMetrics `json:"PowerMetrics"`
 }
