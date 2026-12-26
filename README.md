@@ -165,7 +165,7 @@ idrac_cpu_total_cores{id,system_id}
 idrac_cpu_total_threads{id,system_id}
 ```
 
-The following CPU metrics are exported.
+The following GPU metrics are exported.
 
 ```text
 idrac_gpu_info{id,system_id,firmware,manufacturer,model,part_number,serial}

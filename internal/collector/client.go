@@ -2,6 +2,7 @@ package collector
 
 import (
 	"fmt"
+	"net/http"
 	"path"
 	"regexp"
 	"slices"
@@ -406,7 +407,9 @@ func (client *Client) findAllEndpoints() bool {
 
 func (client *Client) RefreshSensorsUnified(mc *Collector, ch chan<- prometheus.Metric) bool {
 	resp := ExpandedGroup[Sensor]{}
-	ok := client.redfish.Get(client.path.Sensors+"?$expand=.($levels=1)", &resp)
+	path := client.path.Sensors + "?$expand=.($levels=1)"
+
+	ok := client.redfish.Get(path, &resp)
 	if !ok {
 		return false
 	}
@@ -671,8 +674,13 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 
 		if s.Processors.Expand {
 			path := s.Processors.Path + "?$expand=.($levels=1)"
-			if !client.redfish.Get(path, &r) {
-				s.Processors.Expand = false
+			ok, status := client.redfish.GetWithStatus(path, &r)
+			if !ok {
+				if status == http.StatusBadRequest || status == http.StatusNotImplemented {
+					s.Processors.Expand = false
+				} else {
+					continue
+				}
 			}
 		}
 
@@ -716,6 +724,10 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 		}
 
 		for _, p := range r.Members {
+			if len(p.Status.State) == 0 && len(p.Id) > 0 {
+				p.Status.State = StateEnabled
+			}
+
 			if p.Status.State != StateEnabled {
 				continue
 			}
