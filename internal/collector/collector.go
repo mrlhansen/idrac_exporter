@@ -660,6 +660,9 @@ func (collector *Collector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- collector.CpuTotalThreads
 	ch <- collector.GpuInfo
 	ch <- collector.GpuHealth
+	ch <- collector.GpuMaxSpeed
+	ch <- collector.GpuCurrentSpeed
+	ch <- collector.GpuMemorySize
 	ch <- collector.ManagerInfo
 	ch <- collector.ManagerHealth
 	ch <- collector.ManagerEventLogEntry

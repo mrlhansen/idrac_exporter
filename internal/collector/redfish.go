@@ -360,6 +360,39 @@ func (r *Redfish) GetWithStatus(path string, res any) (bool, int) {
 	return true, resp.StatusCode
 }
 
+func (r *Redfish) GetExpandedGroup[T any](p *Path, res *ExpandedGroup[T]) bool {
+	if p.Expand {
+		path := p.Path + "?$expand=.($levels=1)"
+		ok, status := r.GetWithStatus(path, res)
+		if !ok {
+			if status == http.StatusBadRequest || status == http.StatusNotImplemented {
+				p.Expand = false
+			} else {
+				return false
+			}
+		}
+	}
+
+	if p.Expand {
+		return true
+	}
+
+	group := GroupResponse{}
+	if !r.Get(p.Path, &group) {
+		return false
+	}
+
+	for _, c := range group.Members.GetLinks() {
+		var m T
+		if !r.Get(c, &m) {
+			continue
+		}
+		res.Members = append(res.Members, m)
+	}
+
+	return true
+}
+
 func (r *Redfish) Get(path string, res any) bool {
 	ok, _ := r.GetWithStatus(path, res)
 	return ok

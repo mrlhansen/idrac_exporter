@@ -2,7 +2,6 @@ package collector
 
 import (
 	"fmt"
-	"net/http"
 	"path"
 	"regexp"
 	"slices"
@@ -27,22 +26,17 @@ const (
 	HUAWEI
 )
 
-type ClientProcessor struct {
-	Path    string
-	Type    string
-	Checked bool
+type Path struct {
+	Path   string
+	Filter bool
+	Expand bool
 }
 
 type ClientSystem struct {
-	Primary    bool
 	Path       string
+	Primary    bool
 	Checked    bool
-	Processors struct {
-		Path    string
-		Checked bool
-		Expand  bool
-		Members []*ClientProcessor
-	}
+	Processors Path
 }
 
 type Client struct {
@@ -60,7 +54,7 @@ type Client struct {
 		Storage          string
 		SimpleStorage    string
 		SmartStorage     string
-		Memory           string
+		Memory           Path
 		Network          string
 		Event            string
 		Manager          string
@@ -201,8 +195,12 @@ func (client *Client) findAllEndpoints() bool {
 	for _, m := range group.Members.GetLinks() {
 		s := &ClientSystem{
 			Path: m,
+			Processors: Path{
+				Path:   "",
+				Expand: client.features.ExpandLevels,
+				Filter: client.features.Filter,
+			},
 		}
-		s.Processors.Expand = client.features.ExpandLevels // TODO: Move in Go 1.28
 		if m == client.path.System {
 			s.Primary = true
 			s.Checked = true
@@ -227,13 +225,18 @@ func (client *Client) findAllEndpoints() bool {
 	// Paths
 	client.path.Storage = system.Storage.OdataId
 	client.path.SimpleStorage = system.SimpleStorage.OdataId
-	client.path.Memory = system.Memory.OdataId
 	client.path.Network = chassis.NetworkAdapters.OdataId
 	client.path.Thermal = chassis.Thermal.OdataId
 	client.path.ThermalSubsystem = chassis.ThermalSubsystem.OdataId
 	client.path.Power = chassis.Power.OdataId
 	client.path.PowerSubsystem = chassis.PowerSubsystem.OdataId
 	client.path.Sensors = chassis.Sensors.OdataId
+
+	client.path.Memory = Path{
+		Path:   system.Memory.OdataId,
+		Expand: client.features.ExpandLevels,
+		Filter: client.features.Filter,
+	}
 
 	// Vendor
 	m := strings.ToLower(system.Manufacturer)
@@ -376,12 +379,18 @@ func (client *Client) findAllEndpoints() bool {
 	if client.vendor == HPE {
 		if client.version == 4 {
 			// Fix for iLO 4 machines
-			client.path.Memory = "/redfish/v1/Systems/1/Memory/"
+			client.path.Memory = Path{
+				Path:   "/redfish/v1/Systems/1/Memory/",
+				Expand: false,
+				Filter: false,
+			}
+
 			client.path.SmartStorage = "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/"
 			client.path.Network = "/redfish/v1/Systems/1/NetworkAdapters/"
 			client.path.Storage = ""
 			client.path.ManagerEvent = ""
 			client.path.Event = ""
+
 			for _, s := range client.systems {
 				if s.Primary {
 					s.Processors.Path = "/redfish/v1/Systems/1/Processors/"
@@ -651,8 +660,6 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 	result := true
 
 	for _, s := range client.systems {
-		r := ExpandedGroup[Processor]{}
-
 		if !s.Primary && !client.metrics.Processors.Secondary {
 			continue
 		}
@@ -672,55 +679,11 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 			continue
 		}
 
-		if s.Processors.Expand {
-			path := s.Processors.Path + "?$expand=.($levels=1)"
-			ok, status := client.redfish.GetWithStatus(path, &r)
-			if !ok {
-				if status == http.StatusBadRequest || status == http.StatusNotImplemented {
-					s.Processors.Expand = false
-				} else {
-					continue
-				}
-			}
-		}
-
-		if !s.Processors.Checked {
-			if !s.Processors.Expand {
-				if !client.redfish.Get(s.Processors.Path, &r) {
-					result = false
-					continue
-				}
-			}
-
-			s.Processors.Checked = true
-
-			for i := range r.Members {
-				m := &ClientProcessor{
-					Path:    r.Members[i].OdataId,
-					Type:    r.Members[i].ProcessorType,
-					Checked: s.Processors.Expand,
-				}
-				s.Processors.Members = append(s.Processors.Members, m)
-			}
-		}
-
-		if !s.Processors.Expand {
-			for _, m := range s.Processors.Members {
-				if !m.Checked || m.Type == "CPU" || m.Type == "GPU" {
-					p := Processor{}
-					if !client.redfish.Get(m.Path, &p) {
-						result = false
-						continue
-					}
-
-					if !m.Checked {
-						m.Checked = true
-						m.Type = p.ProcessorType
-					}
-
-					r.Members = append(r.Members, p)
-				}
-			}
+		r := ExpandedGroup[Processor]{}
+		ok := client.redfish.GetExpandedGroup(&s.Processors, &r)
+		if !ok {
+			result = false
+			continue
 		}
 
 		for _, p := range r.Members {
@@ -1262,23 +1225,17 @@ func (client *Client) RefreshStorage(mc *Collector, ch chan<- prometheus.Metric)
 }
 
 func (client *Client) RefreshMemory(mc *Collector, ch chan<- prometheus.Metric) bool {
-	if client.path.Memory == "" {
+	if client.path.Memory.Path == "" {
 		return true
 	}
 
-	group := GroupResponse{}
-	ok := client.redfish.Get(client.path.Memory, &group)
+	r := ExpandedGroup[Memory]{}
+	ok := client.redfish.GetExpandedGroup(&client.path.Memory, &r)
 	if !ok {
 		return false
 	}
 
-	for _, c := range group.Members.GetLinks() {
-		m := Memory{}
-		ok = client.redfish.Get(c, &m)
-		if !ok {
-			return false
-		}
-
+	for _, m := range r.Members {
 		if (m.Status.State == StateAbsent) || (m.Id == "") {
 			continue
 		}
