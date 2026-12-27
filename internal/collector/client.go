@@ -747,7 +747,6 @@ func (client *Client) RefreshProcessors(mc *Collector, ch chan<- prometheus.Metr
 				mc.NewGpuMemorySize(ch, system, &p)
 			}
 		}
-
 	}
 
 	return result
