@@ -27,9 +27,9 @@ const (
 )
 
 type Path struct {
-	Path   string
-	Filter bool
-	Expand bool
+	Path   string // Redfish path
+	Filter bool   // Support for filtering
+	Expand bool   // Support for level expansion
 }
 
 type ClientSystem struct {
@@ -56,9 +56,9 @@ type Client struct {
 		SmartStorage     string
 		Memory           Path
 		Network          string
-		Event            string
+		Event            Path
 		Manager          string
-		ManagerEvent     string
+		ManagerEvent     Path
 		Extra            []string
 		RackPDUs         []string
 	}
@@ -312,50 +312,72 @@ func (client *Client) findAllEndpoints() bool {
 	}
 
 	// Manager event log
-	switch client.vendor {
-	case DELL:
-		if client.version >= 9 {
-			client.path.ManagerEvent = "/redfish/v1/Managers/iDRAC.Embedded.1/LogServices/Lclog/Entries"
-		} else {
-			client.path.ManagerEvent = "/redfish/v1/Managers/iDRAC.Embedded.1/Logs/Lclog"
+	{
+		eventPath := ""
+
+		switch client.vendor {
+		case DELL:
+			if client.version >= 9 {
+				eventPath = "/redfish/v1/Managers/iDRAC.Embedded.1/LogServices/Lclog/Entries"
+			} else {
+				eventPath = "/redfish/v1/Managers/iDRAC.Embedded.1/Logs/Lclog"
+			}
+		case HPE:
+			eventPath = "/redfish/v1/Managers/1/LogServices/IEL/Entries"
 		}
-	case HPE:
-		client.path.ManagerEvent = "/redfish/v1/Managers/1/LogServices/IEL/Entries"
+
+		if len(eventPath) > 0 {
+			client.path.ManagerEvent = Path{
+				Path:   eventPath,
+				Expand: client.features.ExpandLevels,
+				Filter: client.features.Filter,
+			}
+		}
 	}
 
 	// System event log
 	if client.metrics.Events.Enabled {
+		eventPath := ""
+
 		switch client.vendor {
 		case DELL:
 			if client.version >= 9 {
 				pathA := "/redfish/v1/Managers/iDRAC.Embedded.1/LogServices/Sel/Entries"
 				pathB := "/redfish/v1/Managers/iDRAC.Embedded.1/Logs/Sel"
 				if client.redfish.Exists(pathA) {
-					client.path.Event = pathA
+					eventPath = pathA
 				} else if client.redfish.Exists(pathB) {
-					client.path.Event = pathB
+					eventPath = pathB
 				}
 			} else {
-				client.path.Event = "/redfish/v1/Managers/iDRAC.Embedded.1/Logs/Sel"
+				eventPath = "/redfish/v1/Managers/iDRAC.Embedded.1/Logs/Sel"
 			}
 		case LENOVO:
 			{
 				pathA := "/redfish/v1/Systems/1/LogServices/PlatformLog/Entries"
 				pathB := "/redfish/v1/Systems/1/LogServices/StandardLog/Entries"
 				if client.redfish.Exists(pathA) {
-					client.path.Event = pathA
+					eventPath = pathA
 				} else if client.redfish.Exists(pathB) {
-					client.path.Event = pathB
+					eventPath = pathB
 				}
 			}
 		case HPE:
-			client.path.Event = "/redfish/v1/Systems/1/LogServices/IML/Entries"
+			eventPath = "/redfish/v1/Systems/1/LogServices/IML/Entries"
 		case FUJITSU:
-			client.path.Event = "/redfish/v1/Managers/iRMC/LogServices/SystemEventLog/Entries"
+			eventPath = "/redfish/v1/Managers/iRMC/LogServices/SystemEventLog/Entries"
 		case SUPERMICRO:
-			client.path.Event = "/redfish/v1/Systems/1/LogServices/Log1/Entries"
+			eventPath = "/redfish/v1/Systems/1/LogServices/Log1/Entries"
 		case ADVANTECH:
-			client.path.Event = "/redfish/v1/Systems/0/LogServices/Log/Entries"
+			eventPath = "/redfish/v1/Systems/0/LogServices/Log/Entries"
+		}
+
+		if len(eventPath) > 0 {
+			client.path.Event = Path{
+				Path:   eventPath,
+				Expand: client.features.ExpandLevels,
+				Filter: client.features.Filter,
+			}
 		}
 	}
 
@@ -388,12 +410,16 @@ func (client *Client) findAllEndpoints() bool {
 			client.path.SmartStorage = "/redfish/v1/Systems/1/SmartStorage/ArrayControllers/"
 			client.path.Network = "/redfish/v1/Systems/1/NetworkAdapters/"
 			client.path.Storage = ""
-			client.path.ManagerEvent = ""
-			client.path.Event = ""
+			client.path.ManagerEvent = Path{}
+			client.path.Event = Path{}
 
 			for _, s := range client.systems {
 				if s.Primary {
-					s.Processors.Path = "/redfish/v1/Systems/1/Processors/"
+					s.Processors = Path{
+						Path:   "/redfish/v1/Systems/1/Processors/",
+						Expand: false,
+						Filter: false,
+					}
 					break
 				}
 			}
@@ -628,7 +654,7 @@ func (client *Client) RefreshManager(mc *Collector, ch chan<- prometheus.Metric)
 		mc.NewManagerEventLogEntryLatestId(ch, id)
 	}
 
-	log, ok := client.QueryEventLog(client.path.ManagerEvent, &client.metrics.Manager.Events)
+	log, ok := client.QueryEventLog(&client.path.ManagerEvent, &client.metrics.Manager.Events)
 	if log == nil {
 		return ok
 	}
@@ -648,7 +674,9 @@ func (client *Client) LatestManagerLogId() (uint64, bool) {
 	}
 
 	resp := EventLogResponse{}
-	if !client.redfish.Get(client.path.ManagerEvent+"?$top=1", &resp) || len(resp.Members) == 0 {
+	path := client.path.ManagerEvent.Path + "?$top=1"
+
+	if !client.redfish.Get(path, &resp) || len(resp.Members) == 0 {
 		return 0, false
 	}
 
@@ -993,7 +1021,7 @@ func (client *Client) RefreshPower(mc *Collector, ch chan<- prometheus.Metric) b
 }
 
 func (client *Client) RefreshEventLog(mc *Collector, ch chan<- prometheus.Metric) bool {
-	log, ok := client.QueryEventLog(client.path.Event, &client.metrics.Events)
+	log, ok := client.QueryEventLog(&client.path.Event, &client.metrics.Events)
 	if log == nil {
 		return ok
 	}

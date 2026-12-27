@@ -22,17 +22,14 @@ type Event struct {
 	Timestamp time.Time
 }
 
-func (client *Client) QueryEventLog(path string, config *config.EventConfig) (*EventLog, bool) {
-	if !config.Enabled || path == "" {
+func (client *Client) QueryEventLog(p *Path, config *config.EventConfig) (*EventLog, bool) {
+	if !config.Enabled || p.Path == "" {
 		return nil, true
 	}
 
-	// Multiple goroutines can run this function concurrently and the fallback below
-	// might disable filtering, so we need a copy of the variable for consistency.
-	hasFilter := client.features.Filter
-	urlFilter := path
+	path := p.Path
 
-	if hasFilter {
+	if p.Filter {
 		filter := url.Values{}
 
 		switch config.SeverityLevel {
@@ -43,17 +40,16 @@ func (client *Client) QueryEventLog(path string, config *config.EventConfig) (*E
 		}
 
 		if s := filter.Encode(); len(s) > 0 {
-			urlFilter = path + "?" + s
+			path = path + "?" + s
 		}
 	}
 
 	resp := &EventLogResponse{}
-	ok, status := client.redfish.GetWithStatus(urlFilter, resp)
+	ok, status := client.redfish.GetWithStatus(path, resp)
 	if !ok {
-		// Issue #233
-		if hasFilter && (status == http.StatusBadRequest || status == http.StatusNotImplemented) {
-			client.features.Filter = false
-			return client.QueryEventLog(path, config)
+		if p.Filter && (status == http.StatusBadRequest || status == http.StatusNotImplemented) {
+			p.Filter = false
+			return client.QueryEventLog(p, config)
 		}
 		return nil, false
 	}
