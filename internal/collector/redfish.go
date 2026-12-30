@@ -364,17 +364,13 @@ func (r *Redfish) GetExpandedGroup[T any](p *Path, res *ExpandedGroup[T]) bool {
 	if p.Expand {
 		path := p.Path + "?$expand=.($levels=1)"
 		ok, status := r.GetWithStatus(path, res)
-		if !ok {
-			if status == http.StatusBadRequest || status == http.StatusNotImplemented {
-				p.Expand = false
-			} else {
-				return false
-			}
+		if ok {
+			return true
 		}
-	}
-
-	if p.Expand {
-		return true
+		if status == http.StatusBadRequest || status == http.StatusNotImplemented {
+			p.Expand = false
+		}
+		*res = ExpandedGroup[T]{}
 	}
 
 	group := GroupResponse{}
